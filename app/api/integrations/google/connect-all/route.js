@@ -3,6 +3,7 @@ import { query } from '@/utils/db';
 import { requireAuth } from '@/utils/auth';
 import { encrypt } from '@/lib/automation/encryption';
 import { ensureIntegrationCredentialsTable } from '@/utils/ensure-integration-credentials';
+import { ensureAuthAccountsOAuthColumns } from '@/utils/ensure-auth-accounts-oauth';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs'; // Use Node.js runtime for crypto module
@@ -18,6 +19,7 @@ export async function GET(request) {
         // Ensure table exists
         console.log('[connect-all] Ensuring table exists...');
         await ensureIntegrationCredentialsTable();
+        await ensureAuthAccountsOAuthColumns();
 
         // Verify authentication
         console.log('[connect-all] Checking authentication...');
@@ -36,6 +38,13 @@ export async function GET(request) {
         if (authResult.rows.length === 0) {
             return NextResponse.json(
                 { error: 'No Google account linked. Please sign in with Google first.' },
+                { status: 400 }
+            );
+        }
+
+        if (!authResult.rows[0].credentials) {
+            return NextResponse.json(
+                { error: 'Missing permissions. Please sign out and sign in again with Google to enable this feature.' },
                 { status: 400 }
             );
         }

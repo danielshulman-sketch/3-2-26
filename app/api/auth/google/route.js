@@ -1,12 +1,24 @@
 import { NextResponse } from 'next/server';
 import crypto from 'crypto';
+import { cookies } from 'next/headers';
+import { getUserFromToken } from '@/utils/auth';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request) {
     try {
         const clientId = process.env.GOOGLE_OAUTH_CLIENT_ID;
-        const appUrl = process.env.NEXT_PUBLIC_APP_URL;
+
+        // Use the actual host the user is on, not the env variable
+        // This ensures cookies work correctly on custom domains
+        const host = request.headers.get('host');
+        const protocol = request.headers.get('x-forwarded-proto') || 'https';
+        const originUrl = `${protocol}://${host}`.replace(/\/$/, '');
+        const envAppUrl = (process.env.NEXT_PUBLIC_APP_URL || '').replace(/\/$/, '');
+
+        // For the redirect URI, use the env URL (which is registered with Google)
+        // But store the origin URL in state so we can redirect back correctly
+        const appUrl = envAppUrl;
 
         if (!clientId) {
             return NextResponse.json(
@@ -15,18 +27,83 @@ export async function GET(request) {
             );
         }
 
-        // Generate state for CSRF protection
-        const state = crypto.randomBytes(32).toString('hex');
+        // Generate state for CSRF protection and context
+        const csrfToken = crypto.randomBytes(32).toString('hex');
+        const action = request.nextUrl.searchParams.get('action') || 'signin';
+        const returnTo = request.nextUrl.searchParams.get('return_to') || '/dashboard';
 
-        // Build redirect URI
-        const redirectUri = `${appUrl}/api/auth/google/callback`;
+        // For "link" action, we need to get the current user ID from auth cookie
+        // and include it in state (since cookies won't be available in callback due to SameSite)
+        let userId = null;
+        let orgId = null;
+        if (action === 'link') {
+            const cookieStore = cookies();
+            let authToken = cookieStore.get('auth_token')?.value;
 
-        // Google OAuth authorization URL
+            // Fallback: Check search params for auth_token (passed from client)
+            if (!authToken) {
+                authToken = request.nextUrl.searchParams.get('auth_token');
+                if (authToken) {
+                    console.log('[GoogleAuth] Using auth_token from URL params');
+                }
+            }
+
+            if (authToken) {
+                const currentUser = await getUserFromToken(authToken);
+                if (currentUser) {
+                    userId = currentUser.id;
+                    orgId = currentUser.org_id;
+                    console.log('[GoogleAuth] Link mode - storing user in state:', userId);
+                } else {
+                    console.log('[GoogleAuth] Link mode - invalid auth token, will fail in callback');
+                }
+            } else {
+                console.log('[GoogleAuth] Link mode - no auth token cookie found');
+            }
+
+            if (!userId) {
+                console.error('[GoogleAuth] Link mode - FAILED to identify user from cookie');
+                return NextResponse.redirect(
+                    `${originUrl}${returnTo}?error=${encodeURIComponent('Could not verify identity for linking. Please log in again.')}`
+                );
+            }
+        }
+
+        const stateData = {
+            csrf: csrfToken,
+            action,
+            returnTo,
+            originUrl,  // Store the origin URL so callback can redirect back to correct domain
+            userId,     // Store user ID for link action (bypasses SameSite cookie issue)
+            orgId       // Store org ID for link action
+        };
+        const state = JSON.stringify(stateData);
+
+        // Build redirect URI - use the ORIGIN URL (user's actual domain)
+        // This ensures the callback runs on the same domain where auth cookies exist
+        const redirectUri = `${originUrl}/api/auth/google/callback`;
+
+        console.log('[GoogleAuth] originUrl (where user came from):', originUrl);
+        console.log('[GoogleAuth] appUrl from env:', envAppUrl);
+        console.log('[GoogleAuth] Generated redirectUri:', redirectUri);
+
+        // Google OAuth authorization URL with full Workspace scopes
+        const scopes = [
+            'openid',
+            'email',
+            'profile',
+            'https://www.googleapis.com/auth/gmail.modify',
+            'https://www.googleapis.com/auth/drive',
+            'https://www.googleapis.com/auth/documents',
+            'https://www.googleapis.com/auth/spreadsheets',
+            'https://www.googleapis.com/auth/calendar'
+        ].join(' ');
+
         const params = new URLSearchParams({
             client_id: clientId,
             redirect_uri: redirectUri,
             response_type: 'code',
-            scope: 'openid email profile',
+            scope: scopes,
             access_type: 'offline',
             prompt: 'consent',
             state: state,

@@ -16,7 +16,7 @@ export async function ensureIntegrationCredentialsTable() {
     ensuringPromise = query(`
         CREATE TABLE IF NOT EXISTS integration_credentials (
             id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-            org_id UUID NOT NULL REFERENCES organisations(id) ON DELETE CASCADE,
+            org_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
             integration_name VARCHAR(100) NOT NULL,
             credentials TEXT NOT NULL,
             created_at TIMESTAMPTZ DEFAULT NOW(),

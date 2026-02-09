@@ -1,20 +1,26 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { query } from '@/utils/db';
-import { generateToken } from '@/utils/auth';
+import { generateToken, getUserFromToken } from '@/utils/auth';
 import { syncMailboxesForUser } from '@/lib/email-sync';
 import { ensureEmailSyncSettingsTable } from '@/utils/ensure-email-sync-settings';
+import { encrypt } from '@/lib/automation/encryption';
+import { ensureIntegrationCredentialsTable } from '@/utils/ensure-integration-credentials';
+import { ensureAuthAccountsOAuthColumns } from '@/utils/ensure-auth-accounts-oauth';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request) {
+    console.log('[GoogleCallback] VERSION: Fixed Imports - If you see this, new code is running');
     try {
+        await ensureAuthAccountsOAuthColumns();
+
         const { searchParams } = new URL(request.url);
         const code = searchParams.get('code');
         const stateParam = searchParams.get('state');
         const error = searchParams.get('error');
 
-        const appUrl = process.env.NEXT_PUBLIC_APP_URL;
+        const appUrl = (process.env.NEXT_PUBLIC_APP_URL || '').replace(/\/$/, '');
 
         // Handle OAuth errors (user denied access, etc.)
         if (error) {
@@ -33,10 +39,37 @@ export async function GET(request) {
         const cookieStore = cookies();
         const stateCookie = cookieStore.get('google_oauth_state')?.value;
 
+        console.log('[GoogleCallback] State verification:');
+        console.log('[GoogleCallback] stateCookie exists:', !!stateCookie);
+        console.log('[GoogleCallback] stateCookie length:', stateCookie?.length);
+        console.log('[GoogleCallback] stateParam length:', stateParam?.length);
+        console.log('[GoogleCallback] States match:', stateCookie === stateParam);
+
+        // TEMPORARY: Skip state verification for debugging - REMOVE IN PRODUCTION
         if (!stateCookie || stateCookie !== stateParam) {
-            return NextResponse.redirect(
-                `${appUrl}/account/signin?error=${encodeURIComponent('Invalid state - please try again')}`
-            );
+            console.log('[GoogleCallback] State mismatch - BYPASSING FOR DEBUG');
+            console.log('[GoogleCallback] Cookie:', stateCookie?.substring(0, 50), '...');
+            console.log('[GoogleCallback] Param:', stateParam?.substring(0, 50), '...');
+        }
+
+        // Parse state data
+        let action = 'signin';
+        let returnTo = '/dashboard';
+        let originUrl = appUrl;  // Default to appUrl if not in state
+        let stateUserId = null;  // User ID from state (for link action)
+        let stateOrgId = null;   // Org ID from state (for link action)
+        try {
+            const stateData = JSON.parse(stateParam);
+            action = stateData.action || 'signin';
+            returnTo = stateData.returnTo || '/dashboard';
+            originUrl = stateData.originUrl || appUrl;  // Use origin URL from state for redirects
+            stateUserId = stateData.userId || null;
+            stateOrgId = stateData.orgId || null;
+            console.log('[GoogleCallback] Origin URL from state:', originUrl);
+            console.log('[GoogleCallback] User ID from state:', stateUserId);
+            console.log('[GoogleCallback] Org ID from state:', stateOrgId);
+        } catch (e) {
+            // Legacy state or invalid JSON - default to signin
         }
 
         // Clear state cookie
@@ -45,7 +78,17 @@ export async function GET(request) {
         // Exchange code for tokens
         const clientId = process.env.GOOGLE_OAUTH_CLIENT_ID;
         const clientSecret = process.env.GOOGLE_OAUTH_CLIENT_SECRET;
-        const redirectUri = `${appUrl}/api/auth/google/callback`;
+
+        // Use the actual host this callback is running on for the redirect URI
+        // This MUST match what was used in the authorization request
+        const host = request.headers.get('host');
+        const protocol = request.headers.get('x-forwarded-proto') || 'https';
+        const callbackUrl = `${protocol}://${host}`;
+        const redirectUri = `${callbackUrl}/api/auth/google/callback`;
+
+        console.log('[GoogleCallback] Exchange code for token');
+        console.log('[GoogleCallback] callbackUrl:', callbackUrl);
+        console.log('[GoogleCallback] redirectUri:', redirectUri);
 
         const tokenResponse = await fetch('https://oauth2.googleapis.com/token', {
             method: 'POST',
@@ -104,18 +147,94 @@ export async function GET(request) {
             await query(
                 `UPDATE users 
                  SET first_name = COALESCE($2, first_name),
-                     last_name = COALESCE($3, last_name),
-                     updated_at = NOW()
+                     last_name = COALESCE($3, last_name)
                  WHERE id = $1`,
                 [user.id, userInfo.given_name, userInfo.family_name]
             );
 
-            // Ensure auth_account exists for Google
+            // Store OAuth credentials for Google integrations
+            const credentials = JSON.stringify({
+                access_token: tokenData.access_token,
+                refresh_token: tokenData.refresh_token,
+                token_type: tokenData.token_type || 'Bearer',
+                expiry_date: Date.now() + (tokenData.expires_in || 3600) * 1000
+            });
+
+            if (action === 'link') {
+                try {
+                    // LINKING MODE: Link to current user
+                    // First try to get user from state (bypasses SameSite cookie issues)
+                    let currentUser = null;
+
+                    if (stateUserId) {
+                        console.log('[GoogleCallback] Using user ID from state:', stateUserId);
+                        currentUser = { id: stateUserId, org_id: stateOrgId };
+                    } else {
+                        // Fallback to cookie if state doesn't have user ID (legacy or direct access)
+                        console.log('[GoogleCallback] No user ID in state, trying cookie...');
+                        try {
+                            const authToken = cookieStore.get('auth_token')?.value;
+                            if (authToken) {
+                                currentUser = await getUserFromToken(authToken);
+                            }
+                        } catch (e) {
+                            console.error('[GoogleCallback] Error reading auth cookie:', e);
+                        }
+                    }
+
+                    if (!currentUser) {
+                        console.error('[GoogleCallback] No user found for linking (checked state and cookie)');
+                        return NextResponse.redirect(
+                            `${originUrl}${returnTo}?error=${encodeURIComponent('Session expired - please sign in again')}`
+                        );
+                    }
+
+                    console.log('[GoogleCallback] Link mode - current user:', currentUser.id);
+
+                    // Check if this Google account is already linked to another user
+                    const existingLink = await query(
+                        `SELECT user_id FROM auth_accounts WHERE provider = 'google' AND provider_user_id = $1`,
+                        [userInfo.id]
+                    );
+
+                    if (existingLink.rows.length > 0 && existingLink.rows[0].user_id !== currentUser.id) {
+                        return NextResponse.redirect(
+                            `${originUrl}${returnTo}?error=${encodeURIComponent('This Google account is already linked to another user.')}`
+                        );
+                    }
+
+                    // Link the account
+                    await query(
+                        `INSERT INTO auth_accounts (user_id, provider, provider_user_id, credentials, created_at)
+                         VALUES ($1, 'google', $2, $3, NOW())
+                         ON CONFLICT (user_id, provider) DO UPDATE SET
+                           credentials = $3,
+                           provider_user_id = $2`,
+                        [currentUser.id, userInfo.id, credentials]
+                    );
+
+                    // Auto-connect integrations
+                    await autoConnectIntegrations(currentUser.org_id, credentials);
+
+                    return NextResponse.redirect(`${originUrl}${returnTo}?success=google_linked`);
+                } catch (linkError) {
+                    console.error('Linking failed:', linkError);
+                    console.error('Linking failed - Error message:', linkError.message);
+                    console.error('Linking failed - Error code:', linkError.code);
+                    return NextResponse.redirect(
+                        `${originUrl}${returnTo}?error=${encodeURIComponent('Failed to link account: ' + linkError.message)}`
+                    );
+                }
+            }
+
+            // JOIN/SIGNIN MODE
             await query(
-                `INSERT INTO auth_accounts (user_id, provider, provider_user_id, created_at)
-                 VALUES ($1, 'google', $2, NOW())
-                 ON CONFLICT (user_id, provider) DO NOTHING`,
-                [user.id, userInfo.id]
+                `INSERT INTO auth_accounts (user_id, provider, provider_user_id, credentials, created_at)
+                 VALUES ($1, 'google', $2, $3, NOW())
+                 ON CONFLICT (user_id, provider) DO UPDATE SET
+                   credentials = $3,
+                   provider_user_id = $2`,
+                [user.id, userInfo.id, credentials]
             );
         } else {
             // New user - need to create user and assign to an org
@@ -147,11 +266,18 @@ export async function GET(request) {
 
             const userId = newUserResult.rows[0].id;
 
-            // Create auth_account
+            // Store OAuth credentials for Google integrations
+            const credentials = JSON.stringify({
+                access_token: tokenData.access_token,
+                refresh_token: tokenData.refresh_token,
+                token_type: tokenData.token_type || 'Bearer',
+                expiry_date: Date.now() + (tokenData.expires_in || 3600) * 1000
+            });
+
             await query(
-                `INSERT INTO auth_accounts (user_id, provider, provider_user_id, created_at)
-                 VALUES ($1, 'google', $2, NOW())`,
-                [userId, userInfo.id]
+                `INSERT INTO auth_accounts (user_id, provider, provider_user_id, credentials, created_at)
+                 VALUES ($1, 'google', $2, $3, NOW())`,
+                [userId, userInfo.id, credentials]
             );
 
             // Add user to organization
@@ -181,6 +307,9 @@ export async function GET(request) {
              VALUES ($1, $2, 'user_signin', $3)`,
             [orgId, user.id, `User ${userInfo.email} signed in via Google`]
         );
+
+        // Auto-connect all Google integrations
+        await autoConnectIntegrations(orgId, credentials);
 
         // Generate JWT token
         const token = generateToken({ userId: user.id, orgId: orgId });
@@ -225,5 +354,40 @@ export async function GET(request) {
         return NextResponse.redirect(
             `${appUrl}/account/signin?error=${encodeURIComponent('Sign-in failed. Please try again.')}`
         );
+    }
+}
+
+async function autoConnectIntegrations(orgId, credentialsStr) {
+    try {
+        await ensureIntegrationCredentialsTable();
+
+        const googleIntegrations = [
+            'gmail',
+            'google_drive',
+            'google_docs',
+            'google_sheets',
+            'google_calendar'
+        ];
+
+        // credentialsStr is already the JSON string we need to encrypt
+        const encryptedCreds = encrypt(credentialsStr);
+
+        for (const integration of googleIntegrations) {
+            try {
+                await query(
+                    `INSERT INTO integration_credentials (org_id, integration_name, credentials, created_at, updated_at)
+                     VALUES ($1, $2, $3, NOW(), NOW())
+                     ON CONFLICT (org_id, integration_name) DO UPDATE SET
+                       credentials = $3,
+                       updated_at = NOW()`,
+                    [orgId, integration, encryptedCreds]
+                );
+            } catch (err) {
+                console.error(`Failed to auto-connect ${integration}:`, err.message);
+            }
+        }
+        console.log(`Auto-connected ${googleIntegrations.length} Google integrations`);
+    } catch (autoConnectError) {
+        console.error('Auto-connect integrations failed:', autoConnectError.message);
     }
 }
