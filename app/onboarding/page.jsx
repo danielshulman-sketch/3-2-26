@@ -1,13 +1,22 @@
 'use client';
 
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useState, useEffect } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Mail, Sparkles, ArrowRight, CheckCircle2 } from 'lucide-react';
 import Link from 'next/link';
+import { Suspense } from 'react';
 
-export default function OnboardingPage() {
+function OnboardingContent() {
     const router = useRouter();
+    const searchParams = useSearchParams();
     const [step, setStep] = useState(1);
+
+    useEffect(() => {
+        // Demo users skip onboarding entirely
+        if (searchParams.get('demo') === '1') {
+            router.replace('/dashboard');
+        }
+    }, [searchParams, router]);
 
     const handleConnectEmail = async () => {
         try {
@@ -97,5 +106,13 @@ export default function OnboardingPage() {
                 )}
             </div>
         </div>
+    );
+}
+
+export default function OnboardingPage() {
+    return (
+        <Suspense fallback={<div className="min-h-screen bg-white dark:bg-[#0A0A0A] flex items-center justify-center"><p>Loading...</p></div>}>
+            <OnboardingContent />
+        </Suspense>
     );
 }
