@@ -41,9 +41,11 @@ export async function getUserFromToken(token) {
 
     const result = await query(
         `SELECT u.*, om.org_id, om.role, om.is_admin, om.is_active, 
-                COALESCE(u.is_superadmin, false) as is_superadmin
+                COALESCE(u.is_superadmin, false) as is_superadmin,
+                COALESCE(o.is_demo, false) as is_demo
          FROM users u
          JOIN org_members om ON u.id = om.user_id
+         LEFT JOIN organisations o ON om.org_id = o.id
          WHERE u.id = $1 AND om.is_active = true
          LIMIT 1`,
         [payload.userId]

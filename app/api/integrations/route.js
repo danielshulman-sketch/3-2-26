@@ -6,9 +6,6 @@ import { ensureIntegrationCredentialsTable } from '@/utils/ensure-integration-cr
 import { ensureOAuthClientCredentialsTable } from '@/utils/ensure-oauth-client-credentials';
 import { decryptValue } from '@/lib/automation/encryption';
 
-/**
- * Get all available integrations with connection status
- */
 export async function GET(request) {
     try {
         const user = await requireAuth(request);
@@ -17,6 +14,20 @@ export async function GET(request) {
 
         // Get all integrations
         const integrations = getAllIntegrations();
+
+        // Demo orgs get all integrations shown as connected with fake data
+        if (user.is_demo) {
+            const demoDate = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString(); // 7 days ago
+            const demoIntegrations = integrations.map(integration => ({
+                ...integration,
+                connected: true,
+                connectedAt: demoDate,
+                updatedAt: new Date().toISOString(),
+                oauthReady: true,
+                isDemo: true,
+            }));
+            return NextResponse.json({ integrations: demoIntegrations, isDemo: true });
+        }
 
         // Get connected integrations for this org
         // Get connected integrations for this org

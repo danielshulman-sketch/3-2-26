@@ -18,6 +18,7 @@ function IntegrationsContent() {
     const [expandedStats, setExpandedStats] = useState({});
     const [expandedInstructions, setExpandedInstructions] = useState({});
     const [errorMessage, setErrorMessage] = useState('');
+    const [isDemo, setIsDemo] = useState(false);
 
     useEffect(() => {
         fetchIntegrations();
@@ -58,6 +59,7 @@ function IntegrationsContent() {
             if (res.ok) {
                 const data = await res.json();
                 setIntegrations(data.integrations);
+                if (data.isDemo) setIsDemo(true);
 
                 // Fetch stats for connected integrations
                 const connectedIntegrations = data.integrations.filter(i => i.connected);
@@ -283,12 +285,14 @@ function IntegrationsContent() {
                         Connect your tools to use in automations
                     </p>
                 </div>
-                <button
-                    onClick={() => router.push('/dashboard/automations/integrations/oauth-settings')}
-                    className="inline-flex items-center justify-center rounded-xl bg-black text-white px-5 py-2.5 text-sm font-semibold shadow-[0_12px_30px_rgba(0,0,0,0.25)] hover:brightness-110 dark:bg-white dark:text-black"
-                >
-                    OAuth Settings
-                </button>
+                {!isDemo && (
+                    <button
+                        onClick={() => router.push('/dashboard/automations/integrations/oauth-settings')}
+                        className="inline-flex items-center justify-center rounded-xl bg-black text-white px-5 py-2.5 text-sm font-semibold shadow-[0_12px_30px_rgba(0,0,0,0.25)] hover:brightness-110 dark:bg-white dark:text-black"
+                    >
+                        OAuth Settings
+                    </button>
+                )}
             </div>
 
             {errorMessage && (
@@ -297,74 +301,101 @@ function IntegrationsContent() {
                 </div>
             )}
 
-            {/* Connect All Google Services Button */}
-            <div className="mb-6 rounded-2xl border border-blue-200 dark:border-blue-900/30 bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-900/20 dark:to-indigo-900/20 p-6">
-                <div className="flex items-start gap-4">
-                    <div className="text-4xl">🔗</div>
-                    <div className="flex-1">
-                        <h3 className="text-lg font-semibold text-black dark:text-white mb-1">
-                            Connect All Google Services
-                        </h3>
-                        <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
-                            Already signed in with Google? Connect Gmail, Drive, Docs, Sheets, and Calendar instantly using your existing Google account.
-                        </p>
-                        <button
-                            onClick={async () => {
-                                try {
-                                    const token = localStorage.getItem('auth_token');
-                                    const res = await fetch('/api/integrations/google/connect-all', {
-                                        headers: { Authorization: `Bearer ${token}` }
-                                    });
-                                    const data = await res.json();
-                                    if (res.ok) {
-                                        alert(`✅ Successfully connected ${data.count} Google services!`);
-                                        fetchIntegrations(); // Refresh the list
-                                    } else {
-                                        const errorMessage = data.error || 'Failed to connect Google services';
-                                        const details = data.details ? `\n\nDetails: ${data.details}` : '';
-                                        alert(`${errorMessage}${details}`);
-                                    }
-                                } catch (error) {
-                                    alert('Failed to connect Google services');
-                                }
-                            }}
-                            className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold transition-colors shadow-lg"
-                        >
-                            <span>Connect All Google Services</span>
-                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7l5 5m0 0l-5 5m5-5H6" />
-                            </svg>
-                        </button>
+            {/* Demo Banner */}
+            {isDemo && (
+                <div className="mb-6 rounded-2xl border border-amber-200 dark:border-amber-900/30 bg-gradient-to-r from-amber-50 to-yellow-50 dark:from-amber-900/20 dark:to-yellow-900/20 p-6">
+                    <div className="flex items-start gap-4">
+                        <div className="text-4xl">🧪</div>
+                        <div className="flex-1">
+                            <h3 className="text-lg font-semibold text-black dark:text-white mb-1">
+                                Demo Workspace
+                            </h3>
+                            <p className="text-sm text-gray-600 dark:text-gray-400 mb-3">
+                                You&apos;re viewing simulated integrations with sample data. Sign up for a full account to connect your real tools.
+                            </p>
+                            <a
+                                href="/account/signup"
+                                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-semibold transition-colors shadow-lg text-sm"
+                            >
+                                Sign Up for Full Access
+                            </a>
+                        </div>
                     </div>
                 </div>
-            </div>
+            )}
+
+            {/* Connect All Google Services Button */}
+            {!isDemo && (
+                <div className="mb-6 rounded-2xl border border-blue-200 dark:border-blue-900/30 bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-900/20 dark:to-indigo-900/20 p-6">
+                    <div className="flex items-start gap-4">
+                        <div className="text-4xl">🔗</div>
+                        <div className="flex-1">
+                            <h3 className="text-lg font-semibold text-black dark:text-white mb-1">
+                                Connect All Google Services
+                            </h3>
+                            <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
+                                Already signed in with Google? Connect Gmail, Drive, Docs, Sheets, and Calendar instantly using your existing Google account.
+                            </p>
+                            <button
+                                onClick={async () => {
+                                    try {
+                                        const token = localStorage.getItem('auth_token');
+                                        const res = await fetch('/api/integrations/google/connect-all', {
+                                            headers: { Authorization: `Bearer ${token}` }
+                                        });
+                                        const data = await res.json();
+                                        if (res.ok) {
+                                            alert(`✅ Successfully connected ${data.count} Google services!`);
+                                            fetchIntegrations(); // Refresh the list
+                                        } else {
+                                            const errorMessage = data.error || 'Failed to connect Google services';
+                                            const details = data.details ? `\n\nDetails: ${data.details}` : '';
+                                            alert(`${errorMessage}${details}`);
+                                        }
+                                    } catch (error) {
+                                        alert('Failed to connect Google services');
+                                    }
+                                }}
+                                className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold transition-colors shadow-lg"
+                            >
+                                <span>Connect All Google Services</span>
+                                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7l5 5m0 0l-5 5m5-5H6" />
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
 
             {/* Link Google Account Button (New) */}
-            <div className="mb-6 rounded-2xl border border-purple-200 dark:border-purple-900/30 bg-gradient-to-r from-purple-50 to-pink-50 dark:from-purple-900/20 dark:to-pink-900/20 p-6">
-                <div className="flex items-start gap-4">
-                    <div className="text-4xl">🔗</div>
-                    <div className="flex-1">
-                        <h3 className="text-lg font-semibold text-black dark:text-white mb-1">
-                            Link / Change Google Account
-                        </h3>
-                        <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
-                            Connect a specific Google account to use for integrations, different from your sign-in email.
-                        </p>
-                        <button
-                            onClick={() => {
-                                const token = localStorage.getItem('auth_token');
-                                window.location.href = `/api/auth/google?action=link&auth_token=${token}&return_to=/dashboard/automations/integrations`;
-                            }}
-                            className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-semibold transition-colors shadow-lg"
-                        >
-                            <span>Link Google Account</span>
-                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7l5 5m0 0l-5 5m5-5H6" />
-                            </svg>
-                        </button>
+            {!isDemo && (
+                <div className="mb-6 rounded-2xl border border-purple-200 dark:border-purple-900/30 bg-gradient-to-r from-purple-50 to-pink-50 dark:from-purple-900/20 dark:to-pink-900/20 p-6">
+                    <div className="flex items-start gap-4">
+                        <div className="text-4xl">🔗</div>
+                        <div className="flex-1">
+                            <h3 className="text-lg font-semibold text-black dark:text-white mb-1">
+                                Link / Change Google Account
+                            </h3>
+                            <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
+                                Connect a specific Google account to use for integrations, different from your sign-in email.
+                            </p>
+                            <button
+                                onClick={() => {
+                                    const token = localStorage.getItem('auth_token');
+                                    window.location.href = `/api/auth/google?action=link&auth_token=${token}&return_to=/dashboard/automations/integrations`;
+                                }}
+                                className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-semibold transition-colors shadow-lg"
+                            >
+                                <span>Link Google Account</span>
+                                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7l5 5m0 0l-5 5m5-5H6" />
+                                </svg>
+                            </button>
+                        </div>
                     </div>
                 </div>
-            </div>
+            )}
 
             {
                 loading ? (
@@ -488,7 +519,12 @@ function IntegrationsContent() {
                                 )}
 
                                 <div className="mt-auto pt-4">
-                                    {integration.connected ? (
+                                    {isDemo ? (
+                                        <div className="w-full py-2.5 rounded-xl bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 text-green-700 dark:text-green-400 font-inter text-sm text-center flex items-center justify-center gap-2">
+                                            <Check className="h-4 w-4" />
+                                            Connected (Demo)
+                                        </div>
+                                    ) : integration.connected ? (
                                         <button
                                             onClick={() => handleDisconnect(integration)}
                                             className="w-full py-2.5 rounded-xl border border-red-200 dark:border-red-900/30 text-red-600 dark:text-red-400 font-inter text-sm hover:bg-red-50 dark:hover:bg-red-900/10 transition-colors"

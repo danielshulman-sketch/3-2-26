@@ -8,6 +8,12 @@ import { ensureIntegrationCredentialsTable } from '@/utils/ensure-integration-cr
 export async function POST(request) {
     try {
         const user = await requireAuth(request);
+        if (user.is_demo) {
+            return NextResponse.json(
+                { error: 'Demo accounts cannot connect real integrations. Sign up for a full account!' },
+                { status: 403 }
+            );
+        }
         await ensureIntegrationCredentialsTable();
         const { integrationName, credentials } = await request.json();
 
@@ -47,6 +53,12 @@ export async function POST(request) {
 export async function DELETE(request) {
     try {
         const user = await requireAuth(request);
+        if (user.is_demo) {
+            return NextResponse.json(
+                { error: 'Demo accounts cannot modify integrations. Sign up for a full account!' },
+                { status: 403 }
+            );
+        }
         await ensureIntegrationCredentialsTable();
         const { searchParams } = new URL(request.url);
         const integrationName = searchParams.get('integration');

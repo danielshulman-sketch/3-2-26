@@ -15,6 +15,7 @@ export async function GET(request) {
                 isAdmin: user.is_admin,
                 orgId: user.org_id,
                 isSuperadmin: user.is_superadmin,
+                isDemo: !!user.is_demo,
             },
         });
     } catch (error) {

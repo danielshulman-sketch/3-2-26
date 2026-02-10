@@ -85,6 +85,12 @@ async function getStoredClientId(orgId, integrationName) {
 export async function POST(request) {
     try {
         const user = await requireAuth(request);
+        if (user.is_demo) {
+            return NextResponse.json(
+                { error: 'Demo accounts cannot connect real integrations. Sign up for a full account!' },
+                { status: 403 }
+            );
+        }
         const body = await request.json();
         const integrationName = body?.integration;
 

@@ -138,6 +138,27 @@ function DashboardPageContent() {
                 {user === null && <p className="text-white/50 text-sm">Loading...</p>}
             </header>
 
+            {/* Demo Banner */}
+            {user?.isDemo && (
+                <div className="rounded-2xl border border-amber-500/20 bg-gradient-to-r from-amber-900/30 to-yellow-900/20 p-6 flex items-start gap-4">
+                    <div className="text-4xl">🧪</div>
+                    <div className="flex-1">
+                        <h3 className="text-lg font-semibold text-white mb-1">
+                            Demo Workspace
+                        </h3>
+                        <p className="text-sm text-white/60 mb-3">
+                            You&apos;re exploring Operon with sample data. All tasks, integrations, and emails shown are simulated.
+                        </p>
+                        <a
+                            href="/account/signup"
+                            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-b from-white to-[#dcdcdc] text-black font-semibold shadow-[0_10px_40px_rgba(0,0,0,0.35)] hover:brightness-105 transition-all text-sm"
+                        >
+                            Sign Up for Full Access
+                        </a>
+                    </div>
+                </div>
+            )}
+
             {user?.isSuperadmin && (
                 <section className="bg-[#0f0f0f] rounded-2xl border border-white/5 shadow-[0_20px_70px_rgba(0,0,0,0.45)] p-8 space-y-6">
                     <div className="flex items-center justify-between">

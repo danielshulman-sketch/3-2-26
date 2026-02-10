@@ -31,6 +31,26 @@ export async function GET(request, { params }) {
     try {
         const user = await requireAuth(request);
         const { name } = params;
+
+        // Demo orgs get simulated stats
+        if (user.is_demo) {
+            const demoStats = {
+                slack: { channels: 12, members: 34, messages_today: 156 },
+                google_sheets: { spreadsheets: 8, rows_synced: 2430, last_sync: new Date().toISOString() },
+                notion: { pages: 45, databases: 6, last_updated: new Date().toISOString() },
+                airtable: { bases: 3, records: 892, last_sync: new Date().toISOString() },
+                stripe: { customers: 127, revenue_this_month: '£4,280', transactions: 43 },
+                email: { accounts: 2, emails_synced: 1847, unread: 23 },
+                kartra: { leads: 312, campaigns: 8, conversions: 67 },
+                mailerlite: { subscribers: 2150, campaigns_sent: 14, open_rate: '34.2%' },
+                mailchimp: { subscribers: 1890, campaigns: 11, open_rate: '28.7%' },
+                gmail: { emails_synced: 1234, labels: 15, unread: 18 },
+                google_calendar: { calendars: 3, events_this_week: 12, upcoming: 5 },
+                google_drive: { files: 234, shared: 45, recent: 12 },
+            };
+            return NextResponse.json({ stats: demoStats[name] || { status: 'connected', items: 42 } });
+        }
+
         await ensureIntegrationCredentialsTable();
 
         // Get credentials for this integration
