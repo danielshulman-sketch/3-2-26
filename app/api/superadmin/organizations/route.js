@@ -113,6 +113,8 @@ export async function POST(request) {
 }
 
 export async function DELETE(request) {
+    const client = await getClient();
+
     try {
         await requireSuperAdmin(request);
         const { searchParams } = new URL(request.url);
@@ -125,13 +127,16 @@ export async function DELETE(request) {
             );
         }
 
+        await client.query('BEGIN');
+
         // Get organization name for logging
-        const orgResult = await query(
+        const orgResult = await client.query(
             'SELECT name FROM organisations WHERE id = $1',
             [orgId]
         );
 
         if (orgResult.rows.length === 0) {
+            await client.query('ROLLBACK');
             return NextResponse.json(
                 { error: 'Organization not found' },
                 { status: 404 }
@@ -140,19 +145,77 @@ export async function DELETE(request) {
 
         const orgName = orgResult.rows[0].name;
 
-        // Delete organization (cascade will handle all related records)
-        await query('DELETE FROM organisations WHERE id = $1', [orgId]);
+        // Find all FK constraints that point to organisations(id)
+        // and delete dependent rows first to avoid FK violations when
+        // constraints were created without ON DELETE CASCADE.
+        const depsResult = await client.query(
+            `SELECT DISTINCT
+                ns.nspname AS schema_name,
+                cls.relname AS table_name,
+                att.attname AS column_name
+             FROM pg_constraint con
+             JOIN pg_class cls ON cls.oid = con.conrelid
+             JOIN pg_namespace ns ON ns.oid = cls.relnamespace
+             JOIN LATERAL unnest(con.conkey) AS ck(attnum) ON true
+             JOIN pg_attribute att ON att.attrelid = con.conrelid AND att.attnum = ck.attnum
+             WHERE con.contype = 'f'
+               AND con.confrelid = 'public.organisations'::regclass
+               AND ns.nspname = 'public'
+               AND cls.relname <> 'organisations'`
+        );
+
+        const quoteIdent = (value) => `"${String(value).replace(/"/g, '""')}"`;
+
+        const pending = depsResult.rows.map((row) => ({
+            schema: row.schema_name,
+            table: row.table_name,
+            column: row.column_name,
+        }));
+
+        // Delete in dependency order (best effort): retry until all done or no progress.
+        while (pending.length > 0) {
+            let deletedInPass = 0;
+
+            for (let i = pending.length - 1; i >= 0; i -= 1) {
+                const dep = pending[i];
+                const fullTable = `${quoteIdent(dep.schema)}.${quoteIdent(dep.table)}`;
+                const column = quoteIdent(dep.column);
+
+                try {
+                    await client.query(
+                        `DELETE FROM ${fullTable} WHERE ${column} = $1`,
+                        [orgId]
+                    );
+                    pending.splice(i, 1);
+                    deletedInPass += 1;
+                } catch (depError) {
+                    // Try other tables first; if no progress this pass, we'll fail below.
+                }
+            }
+
+            if (deletedInPass === 0) {
+                throw new Error('Unable to delete organization due to nested foreign key dependencies. Remove dependent records first.');
+            }
+        }
+
+        // Finally remove the organization itself.
+        await client.query('DELETE FROM organisations WHERE id = $1', [orgId]);
+
+        await client.query('COMMIT');
 
         return NextResponse.json({
             success: true,
             message: `Organization "${orgName}" deleted successfully`
         });
     } catch (error) {
+        await client.query('ROLLBACK');
         console.error('Delete organization error:', error);
         return NextResponse.json(
             { error: error.message || 'Failed to delete organization' },
             { status: error.message === 'Superadmin access required' ? 403 : 500 }
         );
+    } finally {
+        client.release();
     }
 }
 

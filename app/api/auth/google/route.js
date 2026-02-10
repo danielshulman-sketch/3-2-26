@@ -5,16 +5,26 @@ import { getUserFromToken } from '@/utils/auth';
 
 export const dynamic = 'force-dynamic';
 
+function normalizeUrl(value) {
+    const trimmed = String(value || '').trim().replace(/^['"]|['"]$/g, '');
+    return trimmed.replace(/\/$/, '');
+}
+
+function normalizeSecret(value) {
+    return String(value || '').trim().replace(/^['"]|['"]$/g, '');
+}
+
 export async function GET(request) {
     try {
-        const clientId = process.env.GOOGLE_OAUTH_CLIENT_ID;
+        const clientId = normalizeSecret(process.env.GOOGLE_OAUTH_CLIENT_ID);
+        const configuredRedirectUri = normalizeUrl(process.env.GOOGLE_OAUTH_REDIRECT_URI);
 
         // Use the actual host the user is on, not the env variable
         // This ensures cookies work correctly on custom domains
         const host = request.headers.get('host');
         const protocol = request.headers.get('x-forwarded-proto') || 'https';
         const originUrl = `${protocol}://${host}`.replace(/\/$/, '');
-        const envAppUrl = (process.env.NEXT_PUBLIC_APP_URL || '').replace(/\/$/, '');
+        const envAppUrl = normalizeUrl(process.env.NEXT_PUBLIC_APP_URL);
 
         // For the redirect URI, use the env URL (which is registered with Google)
         // But store the origin URL in state so we can redirect back correctly
@@ -69,26 +79,34 @@ export async function GET(request) {
             }
         }
 
+        // Use a single canonical callback URI for OAuth auth + token exchange.
+        const redirectUri = configuredRedirectUri || `${(envAppUrl || originUrl)}/api/auth/google/callback`;
+
         const stateData = {
             csrf: csrfToken,
             action,
             returnTo,
             originUrl,  // Store the origin URL so callback can redirect back to correct domain
             userId,     // Store user ID for link action (bypasses SameSite cookie issue)
-            orgId       // Store org ID for link action
+            orgId,      // Store org ID for link action
+            redirectUri // Persist exact redirect URI used for auth request
         };
         const state = JSON.stringify(stateData);
 
-        // Build redirect URI - use the ORIGIN URL (user's actual domain)
-        // This ensures the callback runs on the same domain where auth cookies exist
-        const redirectUri = `${originUrl}/api/auth/google/callback`;
-
         console.log('[GoogleAuth] originUrl (where user came from):', originUrl);
         console.log('[GoogleAuth] appUrl from env:', envAppUrl);
+        console.log('[GoogleAuth] configured redirect uri:', configuredRedirectUri || '(not set)');
         console.log('[GoogleAuth] Generated redirectUri:', redirectUri);
 
-        // Google OAuth authorization URL with full Workspace scopes
-        const scopes = [
+        // Keep basic sign-in separate from Workspace linking scopes.
+        // Requesting restricted Workspace scopes during sign-in can trigger
+        // Google OAuth policy blocks for unverified apps.
+        const signinScopes = [
+            'openid',
+            'email',
+            'profile'
+        ];
+        const linkScopes = [
             'openid',
             'email',
             'profile',
@@ -97,7 +115,8 @@ export async function GET(request) {
             'https://www.googleapis.com/auth/documents',
             'https://www.googleapis.com/auth/spreadsheets',
             'https://www.googleapis.com/auth/calendar'
-        ].join(' ');
+        ];
+        const scopes = (action === 'link' ? linkScopes : signinScopes).join(' ');
 
         const params = new URLSearchParams({
             client_id: clientId,

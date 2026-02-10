@@ -143,8 +143,8 @@ function LoginPageContent() {
         {googleLoading ? 'Redirecting...' : 'Sign in with Google'}
       </button>
       <div className="text-center">
-        <Link className="text-blue-600 font-medium" href="/dashboard">
-          Skip to dashboard (demo)
+        <Link className="text-blue-600 font-medium" href="/demo">
+          Try interactive demo
         </Link>
       </div>
     </div>

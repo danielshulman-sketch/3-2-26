@@ -38,6 +38,9 @@ export async function POST(request) {
         }
 
         const user = result.rows[0];
+        let effectiveOrgId = user.org_id;
+        let effectiveRole = user.role;
+        let effectiveIsAdmin = user.is_admin;
 
         // Check if user is active
         if (!user.is_active) {
@@ -57,12 +60,67 @@ export async function POST(request) {
             );
         }
 
+        // Ensure demo users sign into the shared demo organization.
+        // If a demo lead record exists, prefer that org for token/session context.
+        try {
+            const demoOrgResult = await query(
+                `SELECT dl.org_id
+                 FROM demo_leads dl
+                 WHERE dl.user_id = $1
+                   AND dl.org_id IS NOT NULL
+                 ORDER BY dl.created_at DESC
+                 LIMIT 1`,
+                [user.id]
+            );
+
+            const demoOrgId = demoOrgResult.rows[0]?.org_id;
+            if (demoOrgId && demoOrgId !== effectiveOrgId) {
+                const existingMembership = await query(
+                    `SELECT id
+                     FROM org_members
+                     WHERE org_id = $1 AND user_id = $2
+                     LIMIT 1`,
+                    [demoOrgId, user.id]
+                );
+
+                if (existingMembership.rows.length > 0) {
+                    await query(
+                        `UPDATE org_members
+                         SET is_active = true
+                         WHERE org_id = $1 AND user_id = $2`,
+                        [demoOrgId, user.id]
+                    );
+                } else {
+                    await query(
+                        `INSERT INTO org_members (org_id, user_id, role, is_admin, is_active)
+                         VALUES ($1, $2, 'admin', true, true)`,
+                        [demoOrgId, user.id]
+                    );
+                }
+
+                const membershipResult = await query(
+                    `SELECT role, is_admin
+                     FROM org_members
+                     WHERE org_id = $1 AND user_id = $2
+                     LIMIT 1`,
+                    [demoOrgId, user.id]
+                );
+
+                effectiveOrgId = demoOrgId;
+                effectiveRole = membershipResult.rows[0]?.role ?? effectiveRole;
+                effectiveIsAdmin = membershipResult.rows[0]?.is_admin ?? effectiveIsAdmin;
+            }
+        } catch (demoOrgError) {
+            // Keep normal sign-in flow if demo tables are unavailable.
+            console.warn('Demo org routing skipped on signin:', demoOrgError.message);
+        }
+
         // Log activity (non-blocking)
         try {
             await query(
                 `INSERT INTO user_activity (org_id, user_id, activity_type, description)
            VALUES ($1, $2, 'user_signin', $3)`,
-                [user.org_id, user.id, `User ${email} signed in`]
+                [effectiveOrgId, user.id, `User ${email} signed in`]
             );
         } catch (logError) {
             console.error('Failed to log user signin activity:', logError);
@@ -70,7 +128,7 @@ export async function POST(request) {
         }
 
         // Generate token
-        const token = generateToken({ userId: user.id, orgId: user.org_id });
+        const token = generateToken({ userId: user.id, orgId: effectiveOrgId });
 
         // Trigger background email sync (non-blocking)
         (async () => {
@@ -83,7 +141,7 @@ export async function POST(request) {
                 const syncPeriodDays = settingsResult.rows[0]?.sync_period_days || 7;
 
                 await syncMailboxesForUser(
-                    { id: user.id, org_id: user.org_id },
+                    { id: user.id, org_id: effectiveOrgId },
                     syncPeriodDays
                 );
                 console.log(`Background email sync completed for user ${email}`);
@@ -99,8 +157,8 @@ export async function POST(request) {
                 email: user.email,
                 firstName: user.first_name,
                 lastName: user.last_name,
-                role: user.role,
-                isAdmin: user.is_admin,
+                role: effectiveRole,
+                isAdmin: effectiveIsAdmin,
                 isSuperadmin: user.is_superadmin,
             },
             token,

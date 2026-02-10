@@ -1,0 +1,1 @@
+﻿{"level":"error","message":"A client has been checked out for more than 5 seconds!","messageTruncated":false,"rowId":"1770659121603","source":"serverless","timestampInMs":1770659121603,"requestMethod":"POST","requestPath":"/api/auth/signup","domain":"app.operon.uk","responseStatusCode":-1}

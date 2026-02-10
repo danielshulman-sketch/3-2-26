@@ -1,11 +1,12 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Building2, Users, Plus, X, Shield, ArrowLeft, UserPlus, Trash2, Key, MoreVertical } from 'lucide-react';
+import { Building2, Users, Plus, X, Shield, ArrowLeft, UserPlus, Trash2, Key, MoreVertical, Download } from 'lucide-react';
 
 export default function SuperAdminPage() {
     const [hasAccess, setHasAccess] = useState(null);
     const [organizations, setOrganizations] = useState([]);
+    const [demoLeads, setDemoLeads] = useState([]);
     const [selectedOrg, setSelectedOrg] = useState(null);
     const [orgUsers, setOrgUsers] = useState([]);
     const [showCreateOrgModal, setShowCreateOrgModal] = useState(false);
@@ -63,11 +64,28 @@ export default function SuperAdminPage() {
                 setHasAccess(true);
                 const data = await res.json();
                 setOrganizations(data.organizations);
+                fetchDemoLeads();
             } else {
                 setHasAccess(false);
             }
         } catch (error) {
             setHasAccess(false);
+        }
+    };
+
+    const fetchDemoLeads = async () => {
+        try {
+            const token = localStorage.getItem('auth_token');
+            const res = await fetch('/api/superadmin/demo-leads?limit=100', {
+                headers: { Authorization: `Bearer ${token}` },
+            });
+
+            if (res.ok) {
+                const data = await res.json();
+                setDemoLeads(data.leads || []);
+            }
+        } catch (error) {
+            // Silent fail so org admin screen still loads
         }
     };
 
@@ -237,6 +255,126 @@ export default function SuperAdminPage() {
             }
         } catch (error) {
             alert('Failed to reset password');
+        }
+    };
+
+    const downloadCsv = (filename, headers, rows) => {
+        const escapeValue = (value) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+        const csv = [
+            headers.map(escapeValue).join(','),
+            ...rows.map((row) => row.map(escapeValue).join(',')),
+        ].join('\n');
+
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+    };
+
+    const handleExportOrganizations = () => {
+        const headers = [
+            'id',
+            'name',
+            'max_users',
+            'total_user_count',
+            'active_user_count',
+            'inactive_user_count',
+            'task_count',
+            'created_at',
+        ];
+
+        const rows = organizations.map((org) => [
+            org.id,
+            org.name,
+            org.max_users,
+            org.total_user_count,
+            org.active_user_count,
+            org.inactive_user_count,
+            org.task_count,
+            org.created_at,
+        ]);
+
+        downloadCsv(`organizations-${new Date().toISOString().slice(0, 10)}.csv`, headers, rows);
+    };
+
+    const handleExportDemoLeads = () => {
+        const headers = [
+            'id',
+            'name',
+            'email',
+            'marketing_opt_in',
+            'organisation_name',
+            'created_at',
+            'source',
+            'ip_address',
+            'user_id',
+            'org_id',
+        ];
+
+        const rows = demoLeads.map((lead) => [
+            lead.id,
+            lead.name,
+            lead.email,
+            lead.marketing_opt_in,
+            lead.organisation_name,
+            lead.created_at,
+            lead.source,
+            lead.ip_address,
+            lead.user_id,
+            lead.org_id,
+        ]);
+
+        downloadCsv(`demo-leads-${new Date().toISOString().slice(0, 10)}.csv`, headers, rows);
+    };
+
+    const handleDeleteDemoLead = async (leadId, leadEmail) => {
+        if (!confirm(`Delete demo lead ${leadEmail}?`)) {
+            return;
+        }
+
+        try {
+            const token = localStorage.getItem('auth_token');
+            const res = await fetch(`/api/superadmin/demo-leads?id=${leadId}`, {
+                method: 'DELETE',
+                headers: { Authorization: `Bearer ${token}` },
+            });
+
+            if (res.ok) {
+                fetchDemoLeads();
+            } else {
+                const data = await res.json();
+                alert(data.error || 'Failed to delete demo lead');
+            }
+        } catch (error) {
+            alert('Failed to delete demo lead');
+        }
+    };
+
+    const handleClearDemoLeads = async () => {
+        if (!confirm('Delete all demo leads? This cannot be undone.')) {
+            return;
+        }
+
+        try {
+            const token = localStorage.getItem('auth_token');
+            const res = await fetch('/api/superadmin/demo-leads?all=true', {
+                method: 'DELETE',
+                headers: { Authorization: `Bearer ${token}` },
+            });
+
+            if (res.ok) {
+                setDemoLeads([]);
+            } else {
+                const data = await res.json();
+                alert(data.error || 'Failed to delete demo leads');
+            }
+        } catch (error) {
+            alert('Failed to delete demo leads');
         }
     };
 
@@ -562,18 +700,101 @@ export default function SuperAdminPage() {
                 </div>
             </div>
 
+            <div className="bg-[#1a1a1a] rounded-2xl border border-gray-800 p-6 mb-8">
+                <div className="flex items-center justify-between mb-4">
+                    <div>
+                        <h2 className="text-xl font-semibold text-white">Demo Leads</h2>
+                        <p className="text-sm text-gray-400">Captured from the demo access form</p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                        <span className="text-sm text-gray-400 mr-2">{demoLeads.length} records</span>
+                        <button
+                            onClick={handleExportDemoLeads}
+                            disabled={demoLeads.length === 0}
+                            className="px-3 py-2 rounded-lg border border-gray-700 text-gray-200 hover:bg-gray-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 text-sm"
+                        >
+                            <Download className="h-4 w-4" />
+                            Export
+                        </button>
+                        <button
+                            onClick={handleClearDemoLeads}
+                            disabled={demoLeads.length === 0}
+                            className="px-3 py-2 rounded-lg border border-red-500/40 text-red-300 hover:bg-red-500/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 text-sm"
+                        >
+                            <Trash2 className="h-4 w-4" />
+                            Delete All
+                        </button>
+                    </div>
+                </div>
+
+                {demoLeads.length === 0 ? (
+                    <p className="text-gray-400 text-sm">No demo leads yet.</p>
+                ) : (
+                    <div className="overflow-x-auto">
+                        <table className="w-full min-w-[840px]">
+                            <thead className="border-b border-gray-800">
+                                <tr className="text-left text-xs uppercase tracking-[0.08em] text-gray-500">
+                                    <th className="py-3 pr-4">Name</th>
+                                    <th className="py-3 pr-4">Email</th>
+                                    <th className="py-3 pr-4">Marketing</th>
+                                    <th className="py-3 pr-4">Organization</th>
+                                    <th className="py-3 pr-4">Created</th>
+                                    <th className="py-3 pr-4">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {demoLeads.map((lead) => (
+                                    <tr key={lead.id} className="border-b border-gray-900 text-sm">
+                                        <td className="py-3 pr-4 text-white">{lead.name}</td>
+                                        <td className="py-3 pr-4 text-gray-300">{lead.email}</td>
+                                        <td className="py-3 pr-4">
+                                            <span className={`inline-flex items-center px-2 py-1 rounded-md text-xs ${lead.marketing_opt_in ? 'bg-green-500/10 text-green-400' : 'bg-gray-500/10 text-gray-400'}`}>
+                                                {lead.marketing_opt_in ? 'Opted In' : 'No'}
+                                            </span>
+                                        </td>
+                                        <td className="py-3 pr-4 text-gray-300">{lead.organisation_name || '-'}</td>
+                                        <td className="py-3 pr-4 text-gray-400">
+                                            {new Date(lead.created_at).toLocaleString()}
+                                        </td>
+                                        <td className="py-3 pr-4">
+                                            <button
+                                                onClick={() => handleDeleteDemoLead(lead.id, lead.email)}
+                                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-red-500/40 text-red-300 hover:bg-red-500/10 transition-colors text-xs"
+                                            >
+                                                <Trash2 className="h-3.5 w-3.5" />
+                                                Delete
+                                            </button>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
+            </div>
+
             <div className="flex items-center justify-between mb-8">
                 <div>
                     <h1 className="text-3xl font-bold text-white mb-2">Superadmin Dashboard</h1>
                     <p className="text-gray-400">Manage all organizations and their users</p>
                 </div>
-                <button
-                    onClick={() => setShowCreateOrgModal(true)}
-                    className="px-6 py-3 bg-white text-black rounded-xl font-semibold hover:bg-gray-100 transition-colors flex items-center gap-2"
-                >
-                    <Plus className="h-5 w-5" />
-                    Create Organization
-                </button>
+                <div className="flex items-center gap-3">
+                    <button
+                        onClick={handleExportOrganizations}
+                        disabled={organizations.length === 0}
+                        className="px-4 py-3 rounded-xl border border-gray-700 text-gray-200 hover:bg-gray-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+                    >
+                        <Download className="h-5 w-5" />
+                        Export Organizations
+                    </button>
+                    <button
+                        onClick={() => setShowCreateOrgModal(true)}
+                        className="px-6 py-3 bg-white text-black rounded-xl font-semibold hover:bg-gray-100 transition-colors flex items-center gap-2"
+                    >
+                        <Plus className="h-5 w-5" />
+                        Create Organization
+                    </button>
+                </div>
             </div>
 
             {/* Organizations Grid */}

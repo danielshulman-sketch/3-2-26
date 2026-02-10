@@ -10,6 +10,15 @@ import { ensureAuthAccountsOAuthColumns } from '@/utils/ensure-auth-accounts-oau
 
 export const dynamic = 'force-dynamic';
 
+function normalizeUrl(value) {
+    const trimmed = String(value || '').trim().replace(/^['"]|['"]$/g, '');
+    return trimmed.replace(/\/$/, '');
+}
+
+function normalizeSecret(value) {
+    return String(value || '').trim().replace(/^['"]|['"]$/g, '');
+}
+
 export async function GET(request) {
     console.log('[GoogleCallback] VERSION: Fixed Imports - If you see this, new code is running');
     try {
@@ -20,7 +29,8 @@ export async function GET(request) {
         const stateParam = searchParams.get('state');
         const error = searchParams.get('error');
 
-        const appUrl = (process.env.NEXT_PUBLIC_APP_URL || '').replace(/\/$/, '');
+        const appUrl = normalizeUrl(process.env.NEXT_PUBLIC_APP_URL);
+        const configuredRedirectUri = normalizeUrl(process.env.GOOGLE_OAUTH_REDIRECT_URI);
 
         // Handle OAuth errors (user denied access, etc.)
         if (error) {
@@ -58,6 +68,7 @@ export async function GET(request) {
         let originUrl = appUrl;  // Default to appUrl if not in state
         let stateUserId = null;  // User ID from state (for link action)
         let stateOrgId = null;   // Org ID from state (for link action)
+        let stateRedirectUri = null;
         try {
             const stateData = JSON.parse(stateParam);
             action = stateData.action || 'signin';
@@ -65,9 +76,11 @@ export async function GET(request) {
             originUrl = stateData.originUrl || appUrl;  // Use origin URL from state for redirects
             stateUserId = stateData.userId || null;
             stateOrgId = stateData.orgId || null;
+            stateRedirectUri = normalizeUrl(stateData.redirectUri);
             console.log('[GoogleCallback] Origin URL from state:', originUrl);
             console.log('[GoogleCallback] User ID from state:', stateUserId);
             console.log('[GoogleCallback] Org ID from state:', stateOrgId);
+            console.log('[GoogleCallback] Redirect URI from state:', stateRedirectUri);
         } catch (e) {
             // Legacy state or invalid JSON - default to signin
         }
@@ -76,18 +89,21 @@ export async function GET(request) {
         cookieStore.set('google_oauth_state', '', { maxAge: 0, path: '/' });
 
         // Exchange code for tokens
-        const clientId = process.env.GOOGLE_OAUTH_CLIENT_ID;
-        const clientSecret = process.env.GOOGLE_OAUTH_CLIENT_SECRET;
+        const clientId = normalizeSecret(process.env.GOOGLE_OAUTH_CLIENT_ID);
+        const clientSecret = normalizeSecret(process.env.GOOGLE_OAUTH_CLIENT_SECRET);
 
-        // Use the actual host this callback is running on for the redirect URI
-        // This MUST match what was used in the authorization request
+        // Use one canonical redirect URI to match the authorization request exactly.
         const host = request.headers.get('host');
         const protocol = request.headers.get('x-forwarded-proto') || 'https';
         const callbackUrl = `${protocol}://${host}`;
-        const redirectUri = `${callbackUrl}/api/auth/google/callback`;
+        const redirectBase = appUrl || callbackUrl;
+        const derivedRedirectUri = `${redirectBase}/api/auth/google/callback`;
+        const redirectUri = stateRedirectUri || configuredRedirectUri || derivedRedirectUri;
 
         console.log('[GoogleCallback] Exchange code for token');
         console.log('[GoogleCallback] callbackUrl:', callbackUrl);
+        console.log('[GoogleCallback] configuredRedirectUri:', configuredRedirectUri || '(not set)');
+        console.log('[GoogleCallback] derivedRedirectUri:', derivedRedirectUri);
         console.log('[GoogleCallback] redirectUri:', redirectUri);
 
         const tokenResponse = await fetch('https://oauth2.googleapis.com/token', {

@@ -8,7 +8,7 @@ export default function SignUpPage() {
     const router = useRouter();
     const [name, setName] = useState('');
     const [email, setEmail] = useState('');
-    const [password, setPassword] = useState('');
+    const [marketingOptIn, setMarketingOptIn] = useState(false);
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
 
@@ -21,14 +21,19 @@ export default function SignUpPage() {
             const res = await fetch('/api/auth/signup', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ email, password, firstName: name }),
+                body: JSON.stringify({
+                    email,
+                    firstName: name,
+                    marketingOptIn,
+                    trialMode: 'demo',
+                }),
             });
 
             const data = await res.json();
 
             if (res.ok) {
                 localStorage.setItem('auth_token', data.token);
-                router.push('/dashboard');
+                router.push('/onboarding?demo=1');
             } else {
                 setError(data.error || 'Sign up failed');
             }
@@ -49,8 +54,11 @@ export default function SignUpPage() {
                 <div className="relative bg-[#111111] border border-white/5 rounded-[28px] shadow-[0_20px_80px_rgba(0,0,0,0.55)] px-10 py-12 space-y-8">
                     {/* Title */}
                     <div className="text-center space-y-3">
-                        <p className="text-xs uppercase tracking-[0.18em] text-white/60">Welcome</p>
-                        <h1 className="text-4xl font-bold text-white">Create Account</h1>
+                        <p className="text-xs uppercase tracking-[0.18em] text-white/60">Demo Access</p>
+                        <h1 className="text-4xl font-bold text-white">See Operon in Action</h1>
+                        <p className="text-white/55 text-sm">
+                            Enter your name and email to open the interactive demo workspace.
+                        </p>
                     </div>
 
                     {/* Error Message */}
@@ -63,14 +71,14 @@ export default function SignUpPage() {
                     <form onSubmit={handleSubmit} className="space-y-5">
                         {/* Name Field */}
                         <div className="space-y-2">
-                            <label className="block text-sm text-white/70">
-                                Name (optional)
-                            </label>
+                            <label className="block text-sm text-white/70">Name</label>
                             <input
                                 type="text"
                                 value={name}
                                 onChange={(e) => setName(e.target.value)}
                                 autoComplete="name"
+                                required
+                                minLength={2}
                                 placeholder="shelly"
                                 className="w-full px-4 py-3.5 rounded-xl bg-[#0b0b0b] border border-white/8 text-white placeholder-white/30 focus:outline-none focus:border-white/25 focus:ring-2 focus:ring-white/10 transition-all text-[15px] shadow-[0_10px_50px_rgba(0,0,0,0.35)]"
                             />
@@ -92,30 +100,25 @@ export default function SignUpPage() {
                             />
                         </div>
 
-                        {/* Password Field */}
-                        <div className="space-y-2">
-                            <label className="block text-sm text-white/70">
-                                Password
-                            </label>
-                            <input
-                                type="password"
-                                value={password}
-                                onChange={(e) => setPassword(e.target.value)}
-                                required
-                                minLength={8}
-                                autoComplete="new-password"
-                                placeholder="Create a password"
-                                className="w-full px-4 py-3.5 rounded-xl bg-[#0b0b0b] border border-white/8 text-white placeholder-white/30 focus:outline-none focus:border-white/25 focus:ring-2 focus:ring-white/10 transition-all text-[15px] shadow-[0_10px_50px_rgba(0,0,0,0.35)]"
-                            />
-                        </div>
-
                         {/* Sign Up Button */}
+                        <label className="flex items-start gap-3 rounded-xl border border-white/10 bg-[#0b0b0b] p-3.5">
+                            <input
+                                type="checkbox"
+                                checked={marketingOptIn}
+                                onChange={(e) => setMarketingOptIn(e.target.checked)}
+                                className="mt-1 h-4 w-4 rounded border-white/25 bg-transparent"
+                            />
+                            <span className="text-sm text-white/70 leading-relaxed">
+                                Email me product updates and launch announcements. You can unsubscribe at any time.
+                            </span>
+                        </label>
+
                         <button
                             type="submit"
                             disabled={loading}
                             className="w-full py-3.5 rounded-xl bg-gradient-to-b from-white to-[#dcdcdc] text-black font-semibold shadow-[0_12px_45px_rgba(0,0,0,0.35)] hover:brightness-105 transition-all disabled:opacity-60 disabled:cursor-not-allowed mt-2"
                         >
-                            {loading ? 'Creating account...' : 'Sign Up'}
+                            {loading ? 'Opening demo...' : 'Enter Demo'}
                         </button>
                     </form>
 

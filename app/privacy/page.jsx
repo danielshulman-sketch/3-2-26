@@ -32,11 +32,11 @@ export default function PrivacyPage() {
                         The data controller responsible for your personal information is:
                     </p>
                     <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 p-6 rounded-xl">
-                        <p className="text-gray-800 dark:text-gray-200"><strong>Company Name:</strong> [Your Company Name]</p>
-                        <p className="text-gray-800 dark:text-gray-200"><strong>Registered Address:</strong> [Your Complete Business Address]</p>
-                        <p className="text-gray-800 dark:text-gray-200"><strong>Company Registration:</strong> [Your Company Number]</p>
-                        <p className="text-gray-800 dark:text-gray-200"><strong>Email:</strong> <a href="mailto:privacy@yourcompany.com" className="text-blue-600 dark:text-blue-400 underline">privacy@yourcompany.com</a></p>
-                        <p className="text-gray-800 dark:text-gray-200"><strong>Data Protection Officer:</strong> <a href="mailto:dpo@yourcompany.com" className="text-blue-600 dark:text-blue-400 underline">dpo@yourcompany.com</a></p>
+                        <p className="text-gray-800 dark:text-gray-200"><strong>Company Name:</strong> Operon</p>
+                        <p className="text-gray-800 dark:text-gray-200"><strong>Registered Address:</strong> [Business Address]</p>
+                        <p className="text-gray-800 dark:text-gray-200"><strong>Company Registration:</strong> [Company Number]</p>
+                        <p className="text-gray-800 dark:text-gray-200"><strong>Email:</strong> <a href="mailto:privacy@operon.uk" className="text-blue-600 dark:text-blue-400 underline">privacy@operon.uk</a></p>
+                        <p className="text-gray-800 dark:text-gray-200"><strong>Data Protection Officer:</strong> <a href="mailto:dpo@operon.uk" className="text-blue-600 dark:text-blue-400 underline">dpo@operon.uk</a></p>
                     </div>
                 </section>
 
@@ -231,6 +231,13 @@ export default function PrivacyPage() {
                     <div className="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-300 dark:border-yellow-700 rounded-lg p-4 mt-4">
                         <p className="text-sm text-yellow-800 dark:text-yellow-300">
                             <strong>⚠️ AI Data Processing:</strong> When you use AI features (chat assistants, auto-drafting), your prompts and content are sent to third-party AI providers (OpenAI, Anthropic, Google). These providers process data according to their own privacy policies and typically do not use your data to train their models when accessed via API.
+                        </p>
+                    </div>
+
+                    <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-300 dark:border-blue-700 rounded-lg p-4 mt-4">
+                        <h4 className="font-semibold text-blue-900 dark:text-blue-100 mb-2">Google API Services User Data Policy</h4>
+                        <p className="text-sm text-blue-800 dark:text-blue-200">
+                            Operon's use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy#additional_requirements_for_specific_api_scopes" target="_blank" rel="noopener noreferrer" className="underline">Google API Services User Data Policy</a>, including the Limited Use requirements.
                         </p>
                     </div>
                 </section>
@@ -438,7 +445,7 @@ export default function PrivacyPage() {
                 <section>
                     <h2 className="text-2xl font-sora font-bold text-black dark:text-white mb-4">12. Children's Privacy</h2>
                     <p className="text-gray-700 dark:text-gray-300">
-                        Operon is a business platform not directed to individuals under the age of 16. We do not knowingly collect personal information from children. If we become aware that we have inadvertently collected personal data from a child under 16, we will take steps to delete such information as quickly as possible. If you believe a child has provided us with personal data, please contact us immediately at <a href="mailto:privacy@yourcompany.com" className="text-blue-600 dark:text-blue-400 underline">privacy@yourcompany.com</a>.
+                        Operon is a business platform not directed to individuals under the age of 16. We do not knowingly collect personal information from children. If we become aware that we have inadvertently collected personal data from a child under 16, we will take steps to delete such information as quickly as possible. If you believe a child has provided us with personal data, please contact us immediately at <a href="mailto:privacy@operon.uk" className="text-blue-600 dark:text-blue-400 underline">privacy@operon.uk</a>.
                     </p>
                 </section>
 
@@ -468,8 +475,8 @@ export default function PrivacyPage() {
                     <div className="bg-gradient-to-br from-blue-50 to-purple-50 dark:from-blue-900/20 dark:to-purple-900/20 border border-blue-200 dark:border-blue-800 p-6 rounded-xl mb-6">
                         <h3 className="text-lg font-semibold text-black dark:text-white mb-4">Data Protection Officer</h3>
                         <div className="space-y-2 text-gray-800 dark:text-gray-200">
-                            <p><strong>Email:</strong> <a href="mailto:dpo@yourcompany.com" className="text-blue-600 dark:text-blue-400 underline">dpo@yourcompany.com</a></p>
-                            <p><strong>Privacy Inquiries:</strong> <a href="mailto:privacy@yourcompany.com" className="text-blue-600 dark:text-blue-400 underline">privacy@yourcompany.com</a></p>
+                            <p><strong>Email:</strong> <a href="mailto:dpo@operon.uk" className="text-blue-600 dark:text-blue-400 underline">dpo@operon.uk</a></p>
+                            <p><strong>Privacy Inquiries:</strong> <a href="mailto:privacy@operon.uk" className="text-blue-600 dark:text-blue-400 underline">privacy@operon.uk</a></p>
                             <p><strong>Address:</strong> [Your Company Address]</p>
                             <p><strong>Response Time:</strong> Within 1 business day for acknowledgment, full response within 30 days</p>
                         </div>

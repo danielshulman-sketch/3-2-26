@@ -41,6 +41,14 @@ export default function Footer() {
                             </li>
                             <li>
                                 <a
+                                    href="/terms"
+                                    className="text-gray-600 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+                                >
+                                    Terms of Service
+                                </a>
+                            </li>
+                            <li>
+                                <a
                                     href="/dashboard/privacy"
                                     className="text-gray-600 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
                                 >
